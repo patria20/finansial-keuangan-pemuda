@@ -80,6 +80,7 @@ function parseDateFromText(text: string): string | null {
 
 function parseAccountHint(text: string): string | null {
   const lower = text.toLowerCase();
+  if (lower.includes("seabank") || lower.includes("sea bank")) return "CB-BANK-SEABANK";
   if (lower.includes("bca")) return "CB-BANK-BCA";
   if (lower.includes("bni")) return "CB-BANK-BNI";
   if (lower.includes("bri")) return "CB-BANK-BRI";

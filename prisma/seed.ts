@@ -79,10 +79,10 @@ export async function seedDatabase() {
     });
   }
 
-  // 4. FINANCIAL ACCOUNTS (Kas, Bank, E-Wallet)
+  // 4. FINANCIAL ACCOUNTS (Kas, Bank SeaBank, E-Wallet — mulai dari Rp 0)
   const cashBanks = [
     { id: "CB-CASH-01", accountCode: "1101", bankName: "Kas Tunai Pemuda", accountNumber: "-", accountHolder: "Bendahara Pemuda GMIM" },
-    { id: "CB-BANK-BCA", accountCode: "1102", bankName: "Bank BCA", accountNumber: "-", accountHolder: "Pemuda GMIM" },
+    { id: "CB-BANK-SEABANK", accountCode: "1102", bankName: "Bank SeaBank", accountNumber: "-", accountHolder: "Pemuda GMIM" },
     { id: "CB-EWALLET-01", accountCode: "1104", bankName: "E-Wallet / QRIS", accountNumber: "-", accountHolder: "Pemuda GMIM" },
   ];
 
