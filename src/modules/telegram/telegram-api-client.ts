@@ -46,10 +46,22 @@ export class TelegramApiClient {
         body: JSON.stringify({
           chat_id: params.chatId,
           text: params.text,
+          parse_mode: "HTML",
           ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
         }),
       });
-      return res.ok;
+      if (res.ok) return true;
+      // Fallback to plain text if any dynamic text contains unescaped HTML characters
+      const fallbackRes = await fetch(`${TELEGRAM_API_BASE}/bot${token}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: params.chatId,
+          text: params.text.replace(/<[^>]+>/g, ""),
+          ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+        }),
+      });
+      return fallbackRes.ok;
     } catch {
       return false;
     }
@@ -93,6 +105,37 @@ export class TelegramApiClient {
       return buffer.toString("base64");
     } catch {
       return undefined;
+    }
+  }
+
+  static async registerBotCommands(): Promise<boolean> {
+    const token = getBotToken();
+    if (!token) return false;
+
+    const commands = [
+      { command: "start", description: "Mulai & lihat panduan bot" },
+      { command: "menu", description: "Tampilkan menu utama & tombol cepat" },
+      { command: "saldo", description: "Cek saldo Kas, Bank & E-Wallet (OWNER)" },
+      { command: "transaksi", description: "Lihat 5 transaksi terakhir (OWNER)" },
+      { command: "menunggu", description: "Draft menunggu konfirmasi OWNER" },
+      { command: "piutang", description: "Rekap piutang pencarian dana" },
+      { command: "utang", description: "Rekap utang organisasi" },
+      { command: "persembahan", description: "Rekap persembahan ibadah" },
+      { command: "kehadiran", description: "Statistik kehadiran ibadah pemuda" },
+      { command: "pengingat", description: "Cek pengingat mingguan WITA" },
+      { command: "laporan", description: "Ringkasan laporan mingguan" },
+      { command: "bantuan", description: "Panduan penggunaan bot" },
+    ];
+
+    try {
+      const res = await fetch(`${TELEGRAM_API_BASE}/bot${token}/setMyCommands`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ commands }),
+      });
+      return res.ok;
+    } catch {
+      return false;
     }
   }
 }

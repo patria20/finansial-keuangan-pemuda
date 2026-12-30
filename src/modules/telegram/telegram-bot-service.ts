@@ -18,6 +18,7 @@ import { FundraisingService } from "@/modules/fundraising/fundraising-service";
 import { DebtService } from "@/modules/debt/debt-service";
 import { MemberService } from "@/modules/members/member-service";
 import { WeeklyReportService } from "@/modules/reports/weekly-report-service";
+import { AttendanceService } from "@/modules/members/attendance-service";
 
 export type DraftStatus =
   | "NEEDS_INFO"
@@ -72,6 +73,12 @@ function formatIndoDate(iso: string | null): string {
   const [y, m, d] = iso.split("-");
   if (!y || !m || !d) return iso;
   return `${d}/${m}/${y}`;
+}
+
+function makeProgressBar(pct: number, width = 10): string {
+  const clamped = Math.max(0, Math.min(100, pct));
+  const filled = Math.round((clamped / 100) * width);
+  return "🟪".repeat(filled) + "⬜".repeat(Math.max(0, width - filled));
 }
 
 export class TelegramBotService {
@@ -252,16 +259,42 @@ export class TelegramBotService {
       }
       const accounts = CashBankService.getAllAccounts();
       const total = accounts.reduce((s, a) => s + a.currentBalance, 0);
-      const lines = accounts.map((a) => `• ${a.bankName}: ${formatRupiah(a.currentBalance)}`);
+      const lines = accounts.map((a) => {
+        const icon = a.id.includes("CASH") ? "💵" : a.id.includes("BANK") ? "🏦" : "📱";
+        return `${icon} <b>${a.bankName}</b>\n    └ <code>${formatRupiah(a.currentBalance)}</code>`;
+      });
       return {
         ok: true,
         latestBalance: total,
-        text: `💰 SALDO TERBARU PEMUDA GMIM\n${lines.join("\n")}\nTotal Likuiditas: ${formatRupiah(total)}`,
+        text: [
+          "🟣 <b>DASHBOARD SALDO PEMUDA GMIM</b>",
+          "━━━━━━━━━━━━━━━━━━━━",
+          ...lines,
+          "━━━━━━━━━━━━━━━━━━━━",
+          `💰 <b>Total Likuiditas:</b> <code>${formatRupiah(total)}</code>`,
+          "🕒 <i>Zona Waktu: WITA (Asia/Makassar)</i>",
+        ].join("\n"),
       };
     }
 
     // Perintah OWNER tambahan (semua grounded ke data nyata, tanpa mengarang)
-    if (rawInput.startsWith("/") && ["/transaksi", "/menunggu", "/piutang", "/utang", "/persembahan", "/pengingat", "/laporan"].includes(rawInput)) {
+    if (rawInput.startsWith("/") && ["/transaksi", "/menunggu", "/piutang", "/utang", "/persembahan", "/pengingat", "/laporan", "/kehadiran"].includes(rawInput)) {
+      if (rawInput === "/kehadiran") {
+        const board = AttendanceService.getLeaderboard(10);
+        if (board.length === 0) {
+          return {
+            ok: true,
+            text: "🙌 STATISTIK KEHADIRAN IBADAH PEMUDA\nBelum ada catatan kehadiran ibadah yang masuk.",
+          };
+        }
+        const lines = board.map(
+          (b, i) => `${i + 1}. ${b.memberName} — ${b.totalPresent}x hadir`
+        );
+        return {
+          ok: true,
+          text: `🙌 STATISTIK KEHADIRAN IBADAH PEMUDA\n${lines.join("\n")}`,
+        };
+      }
       if (!isOwnerSender) {
         return {
           ok: false,
@@ -742,28 +775,36 @@ export class TelegramBotService {
 
     if (cmd === "/piutang") {
       const fr = FundraisingService.getFundraisingReport();
+      const pct = fr.totalTarget > 0 ? Math.round((fr.totalReceived / fr.totalTarget) * 100) : 0;
       return {
         ok: true,
         text: [
-          "📌 REKAP PIUTANG PENCARIAN DANA",
-          `• Total Target: ${formatRupiah(fr.totalTarget)}`,
-          `• Sudah Diterima: ${formatRupiah(fr.totalReceived)}`,
-          `• Sisa Piutang: ${formatRupiah(fr.totalReceivable)}`,
-          `• Jumlah Item: ${fr.pledges.length}`,
+          "🟣 <b>DASHBOARD PENCARIAN DANA & PIUTANG</b>",
+          "━━━━━━━━━━━━━━━━━━━━",
+          `🎯 Target Total: <code>${formatRupiah(fr.totalTarget)}</code>`,
+          `🟢 Sudah Diterima: <code>${formatRupiah(fr.totalReceived)}</code>`,
+          `🟡 Sisa Piutang: <code>${formatRupiah(fr.totalReceivable)}</code>`,
+          `📦 Jumlah Item: <b>${fr.pledges.length}</b>`,
+          "",
+          `<b>Progres:</b> ${makeProgressBar(pct)} <b>${pct}%</b>`,
         ].join("\n"),
       };
     }
 
     if (cmd === "/utang") {
       const ds = DebtService.getDebtSummary();
+      const paidPct = ds.totalOriginalDebt > 0 ? Math.round((ds.totalPaid / ds.totalOriginalDebt) * 100) : 100;
       return {
         ok: true,
         text: [
-          "⚖️ REKAP UTANG ORGANISASI",
-          `• Total Utang: ${formatRupiah(ds.totalOriginalDebt)}`,
-          `• Sudah Dibayar: ${formatRupiah(ds.totalPaid)}`,
-          `• Sisa Kewajiban: ${formatRupiah(ds.totalRemaining)}`,
-          `• Belum Lunas: ${ds.unpaidCount} item`,
+          "🟣 <b>DASHBOARD UTANG ORGANISASI</b>",
+          "━━━━━━━━━━━━━━━━━━━━",
+          `📄 Total Utang: <code>${formatRupiah(ds.totalOriginalDebt)}</code>`,
+          `🟢 Sudah Dibayar: <code>${formatRupiah(ds.totalPaid)}</code>`,
+          `🔴 Sisa Kewajiban: <code>${formatRupiah(ds.totalRemaining)}</code>`,
+          `⏳ Belum Lunas: <b>${ds.unpaidCount} item</b>`,
+          "",
+          `<b>Pelunasan:</b> ${makeProgressBar(paidPct)} <b>${paidPct}%</b>`,
         ].join("\n"),
       };
     }
@@ -774,12 +815,13 @@ export class TelegramBotService {
       return {
         ok: true,
         text: [
-          "🙏 PERSEMBAHAN IBADAH (Terpisah dari Kas Pemuda)",
-          `• Total Terkumpul: ${formatRupiah(rep.totalCollected)}`,
-          `• Belum Diserahkan: ${formatRupiah(rep.totalPendingHandover)}`,
-          `• Jumlah Catatan: ${rep.totalCount}`,
-          "",
-          `${rem.needsReminder ? "🔔" : "✅"} ${rem.message}`,
+          "🟣 <b>PERSEMBAHAN IBADAH</b> <i>(Terpisah dari Kas)</i>",
+          "━━━━━━━━━━━━━━━━━━━━",
+          `🙏 Total Terkumpul: <code>${formatRupiah(rep.totalCollected)}</code>`,
+          `🟡 Belum Diserahkan: <code>${formatRupiah(rep.totalPendingHandover)}</code>`,
+          `🗒️ Jumlah Catatan: <b>${rep.totalCount}</b>`,
+          "━━━━━━━━━━━━━━━━━━━━",
+          `${rem.needsReminder ? "🔔" : "🟢"} ${rem.message}`,
         ].join("\n"),
       };
     }

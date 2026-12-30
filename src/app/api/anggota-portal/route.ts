@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { MemberService } from "@/modules/members/member-service";
 import { FundraisingService } from "@/modules/fundraising/fundraising-service";
 import { MemberPortalTokenService } from "@/modules/members/member-portal-token";
+import { AttendanceService } from "@/modules/members/attendance-service";
 import { checkRateLimit } from "@/modules/auth/rate-limiter";
 import { authorizeOwnerRequest, getHttpErrorStatus } from "@/lib/api-auth";
 
@@ -64,6 +65,10 @@ function buildIsolatedMemberResponse(memberId: string) {
     obligations,
     history,
     publicFundraising,
+    attendance: {
+      personal: AttendanceService.getMemberStats(member.id),
+      leaderboard: AttendanceService.getLeaderboard(15),
+    },
   });
 }
 
